@@ -203,4 +203,39 @@ test('华润燃气 OCR 多种输出顺序都能准确提取 118.26 并排除 0',
   const r5 = parseGasBalanceFromOCR(reverseDual);
   assert.equal(r5.balance, 118.26);
   assert.equal(r5.confidence, 'high');
+
+  // 变体 6：iPhone 实机 Apple Vision 真实输出（¥ 被识别为 ·，0 被识别为 O，含电量95干扰）
+  const realIphoneVision = `
+    17:28 \\
+    武汉市
+    :!!! 5G
+    95
+    华润燃气
+    有华润 更美好
+    Better future from China Resources
+    账户余额（元）
+    · 112.97
+    公告通知
+    切换用户＞＞
+    当前应缴费用（元）
+    · O
+    气费账单
+    充值缴费
+  `;
+  const r6 = parseGasBalanceFromOCR(realIphoneVision);
+  assert.equal(r6.balance, 112.97);
+  assert.equal(r6.confidence, 'high');
+  assert.equal(r6.matchedRule, '锚点「账户余额」下行直接匹配');
+  assert.equal(r6.cityHint, '武汉市');
+
+  // 变体 7：真机余额恰好为整数或归零（· 200 / · O）
+  const realIphoneZero = `
+    账户余额（元）
+    · O
+    当前应缴费用（元）
+    · 15.20
+  `;
+  const r7 = parseGasBalanceFromOCR(realIphoneZero);
+  assert.equal(r7.balance, 0);
+  assert.equal(r7.confidence, 'high');
 });

@@ -742,9 +742,20 @@ function bindEvents() {
   });
 
   $('btn-open-record').addEventListener('click', () => openRecordModal());
-  $('btn-open-ocr-paste').addEventListener('click', () =>
+  $('btn-read-clipboard-ocr').addEventListener('click', async () => {
+    await handleReadClipboardOcr();
+  });
+  $('btn-open-ocr-paste-settings').addEventListener('click', () =>
     openRecordModal({ showOcrPaste: true, source: 'shortcut_ocr' }),
   );
+  $('btn-dismiss-install').addEventListener('click', () => {
+    $('install-banner').classList.add('hidden');
+    try {
+      window.sessionStorage.setItem('gas_install_banner_dismissed', '1');
+    } catch {
+      // 忽略存储不可用
+    }
+  });
   $('modal-close-btn').addEventListener('click', closeRecordModal);
   $('record-modal').addEventListener('click', (e) => {
     if (e.target === $('record-modal')) closeRecordModal();
@@ -937,6 +948,64 @@ function bindEvents() {
   });
 }
 
+/**
+ * 桌面独立 App（PWA）模式核心入口：
+ * 一键读取剪贴板中由 3 步 iOS 快捷指令写入的 Vision OCR 文本并自动提取余额。
+ * 若剪贴板为空或浏览器拦截读取，平滑降级到“手动粘贴 OCR 文本”弹窗。
+ */
+async function handleReadClipboardOcr() {
+  if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+    openRecordModal({ showOcrPaste: true, source: 'shortcut_ocr' });
+    showToast('请在下方文本框长按粘贴 OCR 内容', 2600);
+    return;
+  }
+
+  try {
+    const text = (await navigator.clipboard.readText()) || '';
+    if (!text.trim()) {
+      openRecordModal({ showOcrPaste: true, source: 'shortcut_ocr' });
+      showToast('剪贴板为空，请先在华润燃气首页触发快捷指令', 2800);
+      return;
+    }
+
+    const parsed = parseGasBalanceFromOCR(text);
+    if (parsed.balance === null && parsed.candidates.length === 0) {
+      openRecordModal({
+        showOcrPaste: true,
+        source: 'shortcut_ocr',
+        ocrResult: parsed,
+      });
+      $('modal-ocr-raw').value = text;
+      showToast('剪贴板里未发现燃气余额，可核对文本或手动输入', 3000);
+      return;
+    }
+
+    openRecordModal({
+      balance: parsed.balance !== null ? parsed.balance : '',
+      source: 'shortcut_ocr',
+      ocrResult: parsed,
+    });
+  } catch {
+    openRecordModal({ showOcrPaste: true, source: 'shortcut_ocr' });
+    showToast('请在下方输入框长按粘贴识别文本（或允许粘贴）', 2800);
+  }
+}
+
+function updateInstallBanner() {
+  const banner = $('install-banner');
+  if (!banner) return;
+  const isStandalone =
+    window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  let dismissed = false;
+  try {
+    dismissed = window.sessionStorage.getItem('gas_install_banner_dismissed') === '1';
+  } catch {
+    dismissed = false;
+  }
+  banner.classList.toggle('hidden', isStandalone || dismissed);
+}
+
 function registerServiceWorker() {
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {
@@ -946,6 +1015,7 @@ function registerServiceWorker() {
 }
 
 bindEvents();
+updateInstallBanner();
 renderApp();
 handleIncomingShortcutParams();
 registerServiceWorker();

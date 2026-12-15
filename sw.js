@@ -1,9 +1,11 @@
-const CACHE_NAME = 'gas-tracker-pwa-v1';
+const CACHE_NAME = 'gas-tracker-pwa-v3';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon.svg',
+  './icon-180.png',
+  './icon-512.png',
   './css/style.css',
   './js/presets.js',
   './js/engine.js',

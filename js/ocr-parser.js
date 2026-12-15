@@ -55,8 +55,18 @@ const KNOWN_CITIES = [
   '佛山',
 ];
 
-// 严格金额正则：支持 ¥ / ￥ / 元 / 负号 / 千分位，排除电话号码或年份
-const AMOUNT_TOKEN_RE = /(?:[¥￥]\s*)?(-?\d{1,6}(?:,\d{3})*(?:\.\d{1,2})?)\s*(?:元)?/g;
+// 常见货币符号及 Apple Vision 在橙色/小字号下对 ¥ 的常见误识别前缀（如 · • ・ * Y）
+const CURRENCY_PREFIX_PATTERN = '(?:[¥￥·•・\\*]|(?<![A-Za-z])[Yy](?=\\s*-?\\d))';
+
+// 严格金额正则：支持 ¥ / ￥ / ·(OCR误识别¥) / 元 / 负号 / 千分位，排除电话号码或年份
+const AMOUNT_TOKEN_RE = new RegExp(
+  `(?:${CURRENCY_PREFIX_PATTERN}\\s*)?(-?\\d{1,6}(?:,\\d{3})*(?:\\.\\d{1,2})?)\\s*(?:元)?`,
+  'g',
+);
+
+const PURE_AMOUNT_LINE_RE = new RegExp(
+  `^(?:${CURRENCY_PREFIX_PATTERN}\\s*)?(-?\\d{1,6}(?:,\\d{3})*(?:\\.\\d{1,2})?|[Oo])\\s*(?:元)?$`,
+);
 
 function normalizeText(raw) {
   return String(raw || '')
@@ -67,7 +77,9 @@ function normalizeText(raw) {
 }
 
 function parseAmountNumber(str) {
-  const cleaned = String(str).replace(/,/g, '');
+  const raw = String(str).trim();
+  if (raw === 'O' || raw === 'o') return 0;
+  const cleaned = raw.replace(/,/g, '');
   const val = Number(cleaned);
   if (!Number.isFinite(val)) return null;
   // 居民燃气账户余额合理范围（-10000 ~ 50000）
@@ -76,12 +88,16 @@ function parseAmountNumber(str) {
 }
 
 /**
- * 判断一行是否像“纯金额展示行”（如 "¥ 118.26"、"¥ 0"、"118.26元"、"-12.50"）
+ * 判断一行是否像“纯金额展示行”（如 "¥ 118.26"、"· 112.97"、"¥ 0"、"· O"、"118.26元"、"-12.50"）
  */
 function extractPureAmountLine(line) {
   const trimmed = line.trim();
-  const match = trimmed.match(/^(?:[¥￥]\s*)?(-?\d{1,6}(?:,\d{3})*(?:\.\d{1,2})?)\s*(?:元)?$/);
+  const match = trimmed.match(PURE_AMOUNT_LINE_RE);
   if (!match) return null;
+  // 单独一个字母 O 没有货币/点符号前缀时不当作金额 0，避免误匹配英文单词
+  if ((match[1] === 'O' || match[1] === 'o') && trimmed.length === 1) {
+    return null;
+  }
   return parseAmountNumber(match[1]);
 }
 
@@ -103,7 +119,7 @@ function extractAmountsFromLine(line) {
     const full = match[0].trim();
     const num = parseAmountNumber(match[1]);
     if (num === null) continue;
-    const hasCurrencyHint = /[¥￥元.]/.test(full);
+    const hasCurrencyHint = /[¥￥·•・元.]/.test(full);
     results.push({
       value: num,
       raw: full,

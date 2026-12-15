@@ -11,8 +11,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="暖气账本" />
     <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/png" sizes="180x180" href="./icon-180.png" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-    <link rel="apple-touch-icon" href="./icon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
     <title>暖气账本 · 天然气日用追踪</title>
     <link rel="stylesheet" href="./css/style.css" />
   </head>
@@ -22,7 +23,7 @@
     <div class="app-shell">
       <header class="topbar">
         <div class="brand">
-          <img src="./icon.svg" alt="logo" class="brand-icon" />
+          <img src="./icon-180.png" alt="logo" class="brand-icon" />
           <div>
             <div class="brand-title">暖气账本</div>
             <div id="topbar-sub" class="brand-sub">纯本地存储 · 每日气量追踪</div>
@@ -30,6 +31,21 @@
         </div>
         <div id="topbar-tier-badge" class="pill-badge">第一档</div>
       </header>
+
+      <!-- 仅在浏览器中打开时提示添加到主屏幕，桌面独立 App 打开时自动隐藏 -->
+      <div id="install-banner" class="card hidden" style="background: #fff7ed; border: 1px solid #fed7aa; padding: 12px 14px;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+          <div style="font-size:13px;color:#9a3412;">
+            <strong>建议先添加到 iPhone 主屏幕，像原生 App 一样全屏使用</strong>
+            <div style="margin-top:4px;line-height:1.5;color:#7c2d12;">
+              1. 点 Safari 底部中间的 <strong>分享图标（□↑）</strong><br />
+              2. 往下滑点 <strong>「添加到主屏幕」</strong> → 点右上角「添加」<br />
+              3. 以后从桌面「暖气账本」图标打开初始化与日常记账，告别浏览器地址栏！
+            </div>
+          </div>
+          <button type="button" id="btn-dismiss-install" class="modal-close" style="flex-shrink:0;">×</button>
+        </div>
+      </div>
 
       <!-- 首次使用初始化引导视图 -->
       <section id="onboarding-view" class="hidden">
@@ -122,11 +138,11 @@
           </div>
 
           <div class="hero-actions">
-            <button id="btn-open-record" class="btn btn-primary">
-              + 记录今日余额
+            <button id="btn-read-clipboard-ocr" class="btn btn-primary">
+              📋 一键读取 OCR 记账
             </button>
-            <button id="btn-open-ocr-paste" class="btn btn-secondary">
-              粘贴OCR文本
+            <button id="btn-open-record" class="btn btn-secondary">
+              + 手动记
             </button>
           </div>
 
@@ -210,29 +226,46 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">iOS 快捷指令一键联动</div>
-                <div class="card-sub">无痕截屏 + Apple Vision 离线识别，不存相册</div>
+                <div class="card-title">iOS 快捷指令一键联动（桌面 App 推荐）</div>
+                <div class="card-sub">无痕截屏 + Apple Vision 离线识别，全程不跳浏览器</div>
               </div>
             </div>
             <div class="field">
-              <label>快捷指令「打开 URL」目标模板</label>
-              <div id="shortcut-url-box" class="code-box"></div>
-              <div class="quick-chips">
-                <button type="button" id="btn-copy-shortcut-url" class="btn btn-soft btn-sm">
-                  复制 URL 模板
-                </button>
-                <button type="button" id="btn-test-huarun-ocr" class="btn btn-secondary btn-sm">
+              <label>推荐方案：3 步快捷指令（配合桌面独立 App）</label>
+              <div class="tier-tip" style="margin-top:4px;line-height:1.6;">
+                在 iPhone「快捷指令」新建指令，按顺序加 3 个动作：<br />
+                ① <strong>截屏</strong>（不存相册，用完即毁）<br />
+                ② <strong>从图像提取文本</strong>（Apple Vision 离线识别）<br />
+                ③ <strong>拷贝至剪贴板</strong><br />
+                每天在华润燃气首页触发一次 → 点开桌面「暖气账本」点一下 <strong>「📋 一键读取 OCR 记账」</strong> 即可入账！
+              </div>
+              <div class="quick-chips" style="margin-top:10px;">
+                <button type="button" id="btn-test-huarun-ocr" class="btn btn-soft btn-sm">
                   模拟华润燃气 OCR 测试
                 </button>
+                <button type="button" id="btn-open-ocr-paste-settings" class="btn btn-secondary btn-sm">
+                  手动粘贴 OCR 文本
+                </button>
               </div>
             </div>
-            <div class="switch-row">
-              <div>
-                <div style="font-weight: 600; font-size: 14px">快捷指令高置信度自动保存</div>
-                <div class="card-sub">识别明确且未发生充值时自动入账（默认弹窗确认）</div>
+            <details style="margin-top:10px;">
+              <summary style="font-size:13px;color:#6b7280;cursor:pointer;">
+                备选：Safari 浏览器 URL 自动跳转模式（高级）
+              </summary>
+              <div class="field" style="margin-top:8px;">
+                <div id="shortcut-url-box" class="code-box"></div>
+                <button type="button" id="btn-copy-shortcut-url" class="btn btn-secondary btn-sm">
+                  复制 URL 模板
+                </button>
               </div>
-              <input id="setting-autosave" type="checkbox" style="width: 20px; height: 20px" />
-            </div>
+              <div class="switch-row">
+                <div>
+                  <div style="font-weight: 600; font-size: 14px">URL 跳转高置信度自动保存</div>
+                  <div class="card-sub">识别明确且未发生充值时自动入账</div>
+                </div>
+                <input id="setting-autosave" type="checkbox" style="width: 20px; height: 20px" />
+              </div>
+            </details>
           </div>
 
           <!-- 阶梯气价设置 -->
