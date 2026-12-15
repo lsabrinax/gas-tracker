@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#F97316" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="暖气账本" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
+    <title>暖气账本 · 天然气日用追踪</title>
+    <link rel="stylesheet" href="./css/style.css" />
+  </head>
+  <body>
+    <div id="toast" class="toast hidden"></div>
+
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <img src="./icon.svg" alt="logo" class="brand-icon" />
+          <div>
+            <div class="brand-title">暖气账本</div>
+            <div id="topbar-sub" class="brand-sub">纯本地存储 · 每日气量追踪</div>
+          </div>
+        </div>
+        <div id="topbar-tier-badge" class="pill-badge">第一档</div>
+      </header>
+
+      <!-- 首次使用初始化引导视图 -->
+      <section id="onboarding-view" class="hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">欢迎使用 · 30秒完成初始化</div>
+              <div class="card-sub">只需填 2 个数字，之后每天敲两下手机背面即可自动记账</div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="ob-preset">所在城市与阶梯标准</label>
+            <select id="ob-preset"></select>
+            <div id="ob-preset-note" class="field-hint"></div>
+          </div>
+
+          <div id="ob-household-wrap" class="field">
+            <label for="ob-household">家庭户籍人口数（超4人自动增加档位气量）</label>
+            <input id="ob-household" type="number" min="1" max="15" step="1" value="4" />
+          </div>
+
+          <div id="ob-tier-preview" class="field"></div>
+
+          <div class="field">
+            <label for="ob-balance">当前燃气账户余额（元）</label>
+            <input
+              id="ob-balance"
+              type="number"
+              inputmode="decimal"
+              step="0.01"
+              placeholder="例如 118.26（打开华润燃气首页即可看到）"
+            />
+          </div>
+
+          <div class="field">
+            <label for="ob-ytd-cost">今年截至目前已累计燃气花费（元）</label>
+            <input
+              id="ob-ytd-cost"
+              type="number"
+              inputmode="decimal"
+              step="0.01"
+              placeholder="在微信/支付宝账单搜「燃气」即可估算"
+            />
+            <div class="field-hint">
+              用于自动判断当前所处阶梯与跨档临界点；不确定可先按大概金额或点下方快捷填入，后续随时可在设置里修改。
+            </div>
+            <div id="ob-ytd-chips" class="quick-chips"></div>
+          </div>
+
+          <div class="field">
+            <label for="ob-date">当前余额对应截至日期（默认昨日）</label>
+            <input id="ob-date" type="date" />
+          </div>
+
+          <button id="ob-submit-btn" class="btn btn-primary btn-block">
+            开启每日追踪
+          </button>
+        </div>
+      </section>
+
+      <!-- 主内容区 -->
+      <main id="main-views" class="hidden">
+        <!-- Tab 1: 概览 -->
+        <section id="view-dashboard" class="section-view">
+          <div class="hero-card">
+            <div class="hero-top">
+              <span id="hero-date-label">昨日用气概览</span>
+              <span id="hero-price-label">当前单价 ¥2.91/m³</span>
+            </div>
+            <div class="hero-grid">
+              <div>
+                <div class="hero-metric-label">最近日用气量</div>
+                <div class="hero-metric-value">
+                  <span id="hero-gas">--</span>
+                  <span class="hero-metric-unit">m³</span>
+                </div>
+              </div>
+              <div>
+                <div class="hero-metric-label">最近日花费</div>
+                <div class="hero-metric-value">
+                  <span class="hero-metric-unit">¥</span><span id="hero-cost">--</span>
+                </div>
+              </div>
+            </div>
+            <div class="hero-footer">
+              <span>账户余额：<strong id="hero-balance">¥0.00</strong></span>
+              <span>今年累计：<strong id="hero-ytd-cost">¥0.00</strong></span>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <button id="btn-open-record" class="btn btn-primary">
+              + 记录今日余额
+            </button>
+            <button id="btn-open-ocr-paste" class="btn btn-secondary">
+              粘贴OCR文本
+            </button>
+          </div>
+
+          <!-- 阶梯进度卡 -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">年度阶梯进度</div>
+                <div id="tier-card-sub" class="card-sub"></div>
+              </div>
+              <span id="tier-card-badge" class="pill-badge">第一档</span>
+            </div>
+            <div class="tier-bar-wrap">
+              <div class="tier-bar-track">
+                <div id="tier-progress-fill" class="tier-bar-fill" style="width: 0%"></div>
+              </div>
+              <div id="tier-legend" class="tier-legend"></div>
+            </div>
+            <div id="tier-tip" class="tier-tip"></div>
+          </div>
+
+          <!-- 趋势图卡 -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">每日趋势</div>
+                <div class="card-sub">点击柱状可查看单日详情（红点表示跨档日）</div>
+              </div>
+              <div class="segmented" id="chart-metric-switch">
+                <button type="button" data-metric="gas" class="active">用气 m³</button>
+                <button type="button" data-metric="cost">花费 ¥</button>
+              </div>
+            </div>
+            <div id="trend-chart-container"></div>
+          </div>
+
+          <!-- 本月汇总 -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title" id="month-summary-title">本月统计</div>
+              <div class="card-sub" id="month-summary-days">0 天记录</div>
+            </div>
+            <div class="stat-grid">
+              <div class="stat-box">
+                <div class="stat-label">本月累计用气</div>
+                <div class="stat-value"><span id="month-gas">0.00</span> m³</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">本月累计花费</div>
+                <div class="stat-value">¥<span id="month-cost">0.00</span></div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">日均用气</div>
+                <div class="stat-value"><span id="month-avg-gas">0.00</span> m³</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">日均花费</div>
+                <div class="stat-value">¥<span id="month-avg-cost">0.00</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 2: 历史明细 -->
+        <section id="view-history" class="section-view hidden">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">历史采集明细</div>
+                <div class="card-sub" id="history-count-sub">共 0 条记录</div>
+              </div>
+              <button id="btn-export-csv" class="btn btn-soft btn-sm">导出 CSV</button>
+            </div>
+            <div id="history-list" class="record-list"></div>
+          </div>
+        </section>
+
+        <!-- Tab 3: 设置与快捷指令 -->
+        <section id="view-settings" class="section-view hidden">
+          <!-- iOS 快捷指令联动卡片 -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">iOS 快捷指令一键联动</div>
+                <div class="card-sub">无痕截屏 + Apple Vision 离线识别，不存相册</div>
+              </div>
+            </div>
+            <div class="field">
+              <label>快捷指令「打开 URL」目标模板</label>
+              <div id="shortcut-url-box" class="code-box"></div>
+              <div class="quick-chips">
+                <button type="button" id="btn-copy-shortcut-url" class="btn btn-soft btn-sm">
+                  复制 URL 模板
+                </button>
+                <button type="button" id="btn-test-huarun-ocr" class="btn btn-secondary btn-sm">
+                  模拟华润燃气 OCR 测试
+                </button>
+              </div>
+            </div>
+            <div class="switch-row">
+              <div>
+                <div style="font-weight: 600; font-size: 14px">快捷指令高置信度自动保存</div>
+                <div class="card-sub">识别明确且未发生充值时自动入账（默认弹窗确认）</div>
+              </div>
+              <input id="setting-autosave" type="checkbox" style="width: 20px; height: 20px" />
+            </div>
+          </div>
+
+          <!-- 阶梯气价设置 -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">城市与阶梯气价规则</div>
+                <div class="card-sub">修改后会自动重新推演累计费用临界点</div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="set-preset">城市模板</label>
+              <select id="set-preset"></select>
+              <div id="set-preset-note" class="field-hint"></div>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label for="set-city-name">显示城市名</label>
+                <input id="set-city-name" type="text" />
+              </div>
+              <div class="field" id="set-household-wrap">
+                <label for="set-household">家庭人口数</label>
+                <input id="set-household" type="number" min="1" max="15" step="1" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label>各档气量上限（m³）与单价（元/m³）</label>
+              <div id="set-tiers-editor"></div>
+              <div id="set-tiers-summary"></div>
+            </div>
+
+            <button id="btn-save-tiers" class="btn btn-primary btn-block">
+              保存阶梯配置
+            </button>
+          </div>
+
+          <!-- 初始基线与年度累计费用校准 -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">起始基线与年度费用校准</div>
+                <div class="card-sub">如记账前年度花费有偏差，可在此直接修正</div>
+              </div>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label for="set-init-balance">起始余额（元）</label>
+                <input id="set-init-balance" type="number" inputmode="decimal" step="0.01" />
+              </div>
+              <div class="field">
+                <label for="set-init-ytd">起始年累计花费（元）</label>
+                <input id="set-init-ytd" type="number" inputmode="decimal" step="0.01" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="set-init-date">起始日期</label>
+              <input id="set-init-date" type="date" />
+            </div>
+            <button id="btn-save-baseline" class="btn btn-secondary btn-block">
+              更新基线并重算记录
+            </button>
+          </div>
+
+          <!-- 数据备份与隐私 -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">本地数据备份与管理</div>
+                <div class="card-sub">所有数据仅保存在本机浏览器中，不会上传任何服务器</div>
+              </div>
+            </div>
+            <div class="row-2" style="margin-bottom: 10px">
+              <button id="btn-export-json" class="btn btn-secondary btn-sm">导出 JSON 备份</button>
+              <button id="btn-import-json" class="btn btn-secondary btn-sm">导入 JSON 恢复</button>
+            </div>
+            <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" />
+            <button id="btn-reset-all" class="btn btn-danger-soft btn-block btn-sm">
+              清空全部本地数据并重新初始化
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 底部导航栏 -->
+    <nav id="bottom-nav" class="bottom-nav hidden">
+      <button type="button" class="nav-item active" data-tab="dashboard">
+        <span class="nav-icon">🔥</span>
+        <span>概览</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="history">
+        <span class="nav-icon">📋</span>
+        <span>明细</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="settings">
+        <span class="nav-icon">⚙️</span>
+        <span>设置</span>
+      </button>
+    </nav>
+
+    <!-- 记账 / OCR 确认弹窗 -->
+    <div id="record-modal" class="modal-backdrop hidden">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div id="modal-title" class="modal-title">记录今日余额</div>
+          <button type="button" id="modal-close-btn" class="modal-close">×</button>
+        </div>
+
+        <div id="modal-ocr-banner" class="ocr-banner hidden"></div>
+        <div id="modal-ocr-candidates" class="field hidden">
+          <label>从截图中提取到的候选金额（点选填入）</label>
+          <div id="modal-candidate-chips" class="quick-chips"></div>
+        </div>
+
+        <div id="modal-ocr-paste-wrap" class="field hidden">
+          <label for="modal-ocr-raw">粘贴燃气页面 OCR 识别文本</label>
+          <textarea
+            id="modal-ocr-raw"
+            rows="4"
+            placeholder="例如：账户余额（元） ¥ 118.26 当前应缴费用（元） ¥ 0"
+          ></textarea>
+          <div style="margin-top: 6px">
+            <button type="button" id="btn-parse-pasted-ocr" class="btn btn-soft btn-sm">
+              自动提取余额
+            </button>
+          </div>
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="rec-balance">最新账户余额（元）</label>
+            <input
+              id="rec-balance"
+              type="number"
+              inputmode="decimal"
+              step="0.01"
+              placeholder="如 105.40"
+            />
+          </div>
+          <div class="field">
+            <label for="rec-date">消费归属日（默认昨日）</label>
+            <input id="rec-date" type="date" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="rec-recharge">期间充值金额（元，未充值填 0）</label>
+          <input
+            id="rec-recharge"
+            type="number"
+            inputmode="decimal"
+            step="0.01"
+            value="0"
+          />
+          <div class="quick-chips">
+            <button type="button" class="chip" data-recharge="0">无充值</button>
+            <button type="button" class="chip" data-recharge="100">+100</button>
+            <button type="button" class="chip" data-recharge="200">+200</button>
+            <button type="button" class="chip" data-recharge="300">+300</button>
+            <button type="button" class="chip" data-recharge="500">+500</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="rec-note">备注（可选，如：全天开地暖22度）</label>
+          <input id="rec-note" type="text" placeholder="选填" />
+        </div>
+
+        <div id="rec-preview" class="preview-box hidden"></div>
+
+        <button type="button" id="btn-save-record" class="btn btn-primary btn-block">
+          确认保存记录
+        </button>
+      </div>
+    </div>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
