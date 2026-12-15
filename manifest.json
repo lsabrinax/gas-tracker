@@ -1,0 +1,19 @@
+{
+  "name": "暖气账本 · 燃气日用追踪",
+  "short_name": "暖气账本",
+  "description": "纯本地存储的天然气每日用气量与花费追踪工具，支持 iOS 快捷指令无痕截屏 OCR 自动记账与阶梯气价精确计算。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F5F6F8",
+  "theme_color": "#F97316",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
